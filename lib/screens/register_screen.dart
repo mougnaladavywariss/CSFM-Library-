@@ -16,6 +16,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   bool _obscurePassword = true;
 
+  // Rôle sélectionné par défaut : Apprenant logé (prioritaire)
+  String _selectedRole = 'Apprenant logé';
+
+  final List> _roles = [
+    {
+      'value': 'Apprenant logé',
+      'subtitle': 'Accès prioritaire et réservation en ligne (foyer)',
+    },
+    {
+      'value': 'Apprenant externe',
+      'subtitle': 'Consultation et emprunts selon disponibilité',
+    },
+    {
+      'value': 'Administrateur / Bibliothécaire',
+      'subtitle': 'Gestion du catalogue, emprunts et statistiques',
+    },
+  ];
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -29,7 +47,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Formulaire valide pour ${_nameController.text.trim()} (rôle au Push 4)',
+            'Compte préparé pour ${_nameController.text.trim()} ($_selectedRole)',
           ),
         ),
       );
@@ -64,11 +82,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 6),
                 const Text(
                   'Rejoignez votre bibliothèque et accédez aux ressources qui vous sont dédiées.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.black54,
-                    height: 1.4,
-                  ),
+                  style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.4),
                 ),
                 const SizedBox(height: 24),
 
@@ -182,7 +196,64 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
+
+                // Sélection du rôle
+                const Text(
+                  'Vous êtes...',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ..._roles.map((role) {
+                  final title = role['value']!;
+                  final subtitle = role['subtitle']!;
+                  final isSelected = _selectedRole == title;
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? const Color(0xFFF0F6FF)
+                          : const Color(0xFFF9FAFB),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected
+                            ? const Color(0xFF10366B)
+                            : const Color(0xFFE5E7EB),
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: RadioListTile<String>(
+                      value: title,
+                      groupValue: _selectedRole,
+                      activeColor: const Color(0xFF10366B),
+                      title: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      subtitle: Text(
+                        subtitle,
+                        style: const TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() {
+                            _selectedRole = value;
+                          });
+                        }
+                      },
+                    ),
+                  );
+                }),
+                const SizedBox(height: 14),
 
                 // Bouton Créer mon compte
                 SizedBox(
@@ -202,10 +273,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       children: [
                         Text(
                           'Créer mon compte',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                         ),
                         SizedBox(width: 8),
                         Icon(Icons.arrow_forward, size: 18),
