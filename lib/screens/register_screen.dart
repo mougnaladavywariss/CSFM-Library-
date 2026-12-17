@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -16,11 +17,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
-
-  // Rôle sélectionné par défaut : Apprenant logé (prioritaire)
   String _selectedRole = 'Apprenant logé';
 
-  final List> _roles = [
+  final _roles = [
     {
       'value': 'Apprenant logé',
       'subtitle': 'Accès prioritaire et réservation en ligne (foyer)',
@@ -48,9 +47,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final name = _nameController.text.trim();
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Compte créé pour $name ($_selectedRole)'),
-        ),
+        SnackBar(content: Text('Compte créé pour $name ($_selectedRole)')),
       );
 
       Navigator.pushReplacement(
@@ -88,11 +85,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 6),
                 const Text(
                   'Rejoignez votre bibliothèque et accédez aux ressources qui vous sont dédiées.',
-                  style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.4),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.black54,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 24),
-
-                // Champ Nom complet
                 const Text(
                   'Nom complet',
                   style: TextStyle(
@@ -121,8 +120,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-
-                // Champ Email
                 const Text(
                   'Email',
                   style: TextStyle(
@@ -156,8 +153,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-
-                // Champ Mot de passe
                 const Text(
                   'Mot de passe',
                   style: TextStyle(
@@ -203,8 +198,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   },
                 ),
                 const SizedBox(height: 20),
-
-                // Sélection du rôle
                 const Text(
                   'Vous êtes...',
                   style: TextStyle(
@@ -247,7 +240,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       subtitle: Text(
                         subtitle,
-                        style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black54,
+                        ),
                       ),
                       onChanged: (value) {
                         if (value != null) {
@@ -260,8 +256,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   );
                 }),
                 const SizedBox(height: 14),
-
-                // Bouton Créer mon compte
                 SizedBox(
                   width: double.infinity,
                   height: 50,
@@ -279,7 +273,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       children: [
                         Text(
                           'Créer mon compte',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         SizedBox(width: 8),
                         Icon(Icons.arrow_forward, size: 18),
@@ -288,8 +285,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
-
-                // Retour vers la connexion
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
