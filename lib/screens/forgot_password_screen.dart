@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -10,7 +11,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
-  bool _isSent = false;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -18,19 +19,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _sendResetLink() {
-    if (_formKey.currentState!.validate()) {
-      setState(() {
-        _isSent = true;
-      });
+  Future<void> _sendResetEmail() async {
+    if (!_formKey.currentState!.validate()) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Lien de réinitialisation envoyé à ${_emailController.text.trim()}',
-          ),
-        ),
+    setState(() => _isLoading = true);
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: _emailController.text.trim(),
       );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('E-mail de réinitialisation envoyé.')),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message ?? 'Impossible d’envoyer l’e-mail')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -44,42 +53,32 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         foregroundColor: Colors.white,
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 12),
                 const Text(
-                  'Récupération du compte',
+                  'Réinitialiser le mot de passe',
                   style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF10366B),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Entrez votre adresse email pour recevoir un lien de réinitialisation de mot de passe.',
-                  style: TextStyle(fontSize: 14, color: Colors.black54, height: 1.4),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Email',
-                  style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: Colors.black87,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
+                const Text(
+                  'Entrez votre adresse email pour recevoir un lien de réinitialisation.',
+                  style: TextStyle(fontSize: 13, color: Colors.black54),
+                ),
+                const SizedBox(height: 20),
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
-                    hintText: 'prenom.nom@exemple.fr',
+                    labelText: 'Email',
                     prefixIcon: const Icon(Icons.mail_outline),
                     filled: true,
                     fillColor: const Color(0xFFF9FAFB),
@@ -89,21 +88,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   ),
                   validator: (value) {
                     final text = value?.trim() ?? '';
-                    if (text.isEmpty) {
-                      return 'Veuillez entrer votre adresse email';
-                    }
-                    if (!text.contains('@') || !text.contains('.')) {
+                    if (text.isEmpty || !text.contains('@')) {
                       return 'Veuillez entrer une adresse email valide';
                     }
                     return null;
                   },
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
-                  height: 50,
+                  height: 48,
                   child: ElevatedButton(
-                    onPressed: _sendResetLink,
+                    onPressed: _isLoading ? null : _sendResetEmail,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF10366B),
                       foregroundColor: Colors.white,
@@ -111,39 +107,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    child: const Text(
-                      'Envoyer le lien',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                if (_isSent) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF0F6FF),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF10366B)),
-                    ),
-                    child: const Text(
-                      'Demande enregistrée. Pensez à vérifier votre boîte de réception (et vos spams).',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF10366B)),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Center(
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      'Retour à la connexion',
-                      style: TextStyle(
-                        color: Color(0xFF10366B),
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                            ),
+                          )
+                        : const Text(
+                            'Envoyer le lien',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
                   ),
                 ),
               ],
