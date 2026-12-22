@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'login_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -10,6 +14,55 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
+  String _selectedCategory = 'Tout';
+  int _navIndex = 0;
+
+  String _fullName = 'Amine';
+  String _email = '';
+  String _role = 'Apprenant logé';
+  bool _isPriority = true;
+  bool _loadingProfile = true;
+
+  final _categories = [
+    'Tout',
+    'Électricité',
+    'Mécanique',
+    'Maintenance',
+    'Organisation',
+  ];
+
+  final _resources = [
+    {
+      'title': 'L’essentiel de l’électricité',
+      'category': 'Électricité',
+      'available': true,
+      'badgeColor': Color(0xFF10366B),
+    },
+    {
+      'title': 'Réussir sa communication',
+      'category': 'Organisation',
+      'available': true,
+      'badgeColor': Color(0xFF0F766E),
+    },
+    {
+      'title': 'Maintenance industrielle & sécurité',
+      'category': 'Mécanique',
+      'available': true,
+      'badgeColor': Color(0xFF1D4ED8),
+    },
+    {
+      'title': 'Hydraulique appliquée aux ateliers',
+      'category': 'Maintenance',
+      'available': false,
+      'badgeColor': Color(0xFFB45309),
+    },
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserProfile();
+  }
 
   @override
   void dispose() {
@@ -17,153 +70,572 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Future<void> _loadUserProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => _loadingProfile = false);
+      return;
+    }
+
+    _email = user.email ?? '';
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+
+      if (doc.exists && mounted) {
+        final data = doc.data()!;
+        final role = (data['role'] as String?) ?? 'Apprenant externe';
+        setState(() {
+          _fullName =
+              (data['fullName'] as String?) ?? (user.email ?? 'Utilisateur');
+          _email = (data['email'] as String?) ?? _email;
+          _role = role;
+          _isPriority =
+              (data['isPriority'] as bool?) ?? (role == 'Apprenant logé');
+        });
+      }
+    } catch (_) {
+      // Garde les valeurs par défaut en cas d'indisponibilité réseau
+    } finally {
+      if (mounted) setState(() => _loadingProfile = false);
+    }
+  }
+
+  Future<void> _logout() async {
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => const LoginScreen()),
+    );
+  }
+
+  void _showPlaceholder(String section) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$section — prévu au prochain push')),
+    );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.length >= 2) {
+      return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+    }
+    return name.isNotEmpty ? name[0].toUpperCase() : 'U';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isAdmin =
+        _role.toLowerCase().contains('admin') ||
+        _role.toLowerCase().contains('bibliothécaire');
+
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF10366B),
+        elevation: 0.5,
+        title: const Row(
+          children: [
+            Icon(Icons.local_library_rounded, size: 22),
+            SizedBox(width: 8),
+            Text(
+              'CSFM Library+',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => _showPlaceholder('Notifications'),
+          ),
+          IconButton(
+            tooltip: 'Déconnexion',
+            icon: const Icon(Icons.logout),
+            onPressed: _logout,
+          ),
+        ],
+      ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ==================== BARRE SUPÉRIEURE ====================
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10366B),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.book,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'CSFM Library+',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF10366B),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
+        child: _loadingProfile
+            ? const Center(child: CircularProgressIndicator())
+            : _buildCurrentTab(isAdmin),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _navIndex,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFE0ECFF),
+        onDestinationSelected: (idx) => setState(() => _navIndex = idx),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home, color: Color(0xFF10366B)),
+            label: 'Accueil',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book, color: Color(0xFF10366B)),
+            label: 'Catalogue',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bookmark_border),
+            selectedIcon: Icon(Icons.bookmark, color: Color(0xFF10366B)),
+            label: 'Emprunts',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person, color: Color(0xFF10366B)),
+            label: 'Profil',
+          ),
+        ],
+      ),
+    );
+  }
 
-              // ==================== BONJOUR + BADGE FOYER ====================
-              const Text(
-                'Bonjour, Amine',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              const SizedBox(height: 8),
+  Widget _buildCurrentTab(bool isAdmin) {
+    if (_navIndex == 1) {
+      return _buildCatalogTab();
+    }
+    if (_navIndex == 2) {
+      return _buildLoansTab();
+    }
+    if (_navIndex == 3) {
+      return _buildProfileTab(isAdmin);
+    }
+    return _buildHomeTab(isAdmin);
+  }
+
+  Widget _buildHomeTab(bool isAdmin) {
+    final filtered = _resources.where((item) {
+      final matchesCategory =
+          _selectedCategory == 'Tout' || item['category'] == _selectedCategory;
+      final q = _searchQuery.trim().toLowerCase();
+      final matchesQuery =
+          q.isEmpty ||
+          item['title'].toString().toLowerCase().contains(q) ||
+          item['category'].toString().toLowerCase().contains(q);
+      return matchesCategory && matchesQuery;
+    }).toList();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Bonjour, $_fullName',
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF111827),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 6,
+                  vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF2FF),
+                  color: _isPriority
+                      ? const Color(0xFFFEF3C7)
+                      : const Color(0xFFE5E7EB),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFBBD4FF)),
                 ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.home_outlined,
-                      size: 16,
-                      color: Color(0xFF10366B),
+                child: Text(
+                  _isPriority ? 'Apprenant Logé • Prioritaire' : _role,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: _isPriority
+                        ? const Color(0xFF92400E)
+                        : const Color(0xFF374151),
+                  ),
+                ),
+              ),
+              if (isAdmin) ...[
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () =>
+                      _showPlaceholder('Tableau de bord bibliothécaire'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
                     ),
-                    SizedBox(width: 6),
-                    Text(
-                      'Apprenant Logé • Accès prioritaire',
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10366B),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Espace Biblio',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF10366B),
+                        color: Colors.white,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              // ==================== BARRE DE RECHERCHE ====================
-              TextField(
-                controller: _searchController,
-                onChanged: (value) {
-                  setState(() {
-                    _searchQuery = value.trim();
-                  });
-                },
-                decoration: InputDecoration(
-                  hintText: 'Rechercher un livre, un auteur, un magazine...',
-                  hintStyle: const TextStyle(fontSize: 13, color: Colors.grey),
-                  prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, color: Colors.grey),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() {
-                              _searchQuery = '';
-                            });
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
                   ),
                 ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _searchController,
+            onChanged: (value) => setState(() => _searchQuery = value),
+            decoration: InputDecoration(
+              hintText: 'Rechercher un livre, un auteur, un ISBN...',
+              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 0),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
               ),
-              const SizedBox(height: 12),
-
-              if (_searchQuery.isNotEmpty)
-                Text(
-                  'Recherche en cours : "$_searchQuery"',
-                  style: const TextStyle(
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _categories.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final cat = _categories[index];
+                final active = cat == _selectedCategory;
+                return ChoiceChip(
+                  label: Text(cat),
+                  selected: active,
+                  selectedColor: const Color(0xFF10366B),
+                  backgroundColor: Colors.white,
+                  labelStyle: TextStyle(
+                    color: active ? Colors.white : const Color(0xFF374151),
+                    fontWeight: FontWeight.w600,
                     fontSize: 12,
-                    color: Color(0xFF10366B),
-                    fontWeight: FontWeight.w500,
+                  ),
+                  onSelected: (_) => setState(() => _selectedCategory = cat),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Ressources populaires',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF111827),
+            ),
+          ),
+          const SizedBox(height: 10),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: filtered.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 0.78,
+            ),
+            itemBuilder: (context, index) {
+              final item = filtered[index];
+              final available = item['available'] == true;
+              final color = item['badgeColor'] as Color;
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _showPlaceholder('Fiche ouvrage'),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(14),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Icon(
+                                Icons.menu_book_rounded,
+                                color: Colors.white70,
+                                size: 22,
+                              ),
+                              Text(
+                                item['title'].toString(),
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item['category'].toString(),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF6B7280),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: available
+                                    ? const Color(0xFFDCFCE7)
+                                    : const Color(0xFFFEE2E2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                available ? 'Disponible' : 'Emprunté',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: available
+                                      ? const Color(0xFF166534)
+                                      : const Color(0xFF991B1B),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
 
-              const SizedBox(height: 16),
+  Widget _buildCatalogTab() {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: _resources.length,
+      itemBuilder: (context, index) {
+        final item = _resources[index];
+        final available = item['available'] == true;
+        return Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFE5E7EB)),
+          ),
+          child: ListTile(
+            leading: const Icon(
+              Icons.auto_stories_outlined,
+              color: Color(0xFF10366B),
+            ),
+            title: Text(
+              item['title'].toString(),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(item['category'].toString()),
+            trailing: Text(
+              available ? 'Disponible' : 'Emprunté',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: available ? Colors.green : Colors.red,
+              ),
+            ),
+            onTap: () => _showPlaceholder('Fiche ouvrage'),
+          ),
+        );
+      },
+    );
+  }
 
-              // Zone réservée aux filtres (Push 7) et ressources (Push 8)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
+  Widget _buildLoansTab() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'Mes emprunts',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFE5E7EB)),
+          ),
+          child: const ListTile(
+            leading: Icon(Icons.bookmark_added, color: Color(0xFF10366B)),
+            title: Text('Diode de puissance'),
+            subtitle: Text('En cours • Retour prévu dans 5 jours'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProfileTab(bool isAdmin) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: const Color(0xFF10366B),
+                child: Text(
+                  _initials(_fullName),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-                child: const Text(
-                  'Filtres de catégories et ressources populaires prêts pour les prochains pushs.',
-                  style: TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _fullName,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      _role,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF6B7280),
+                      ),
+                    ),
+                    if (_email.isNotEmpty)
+                      Text(
+                        _email,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF6B7280),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _StatItem(value: '12', label: 'Emprunts'),
+              _StatItem(value: '2', label: 'En cours'),
+              _StatItem(value: '10', label: 'Rendus'),
+            ],
+          ),
+        ),
+        if (isAdmin) ...[
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () => _showPlaceholder('Espace bibliothécaire'),
+            icon: const Icon(Icons.admin_panel_settings_outlined),
+            label: const Text('Ouvrir l’espace bibliothécaire'),
+          ),
+        ],
+        const SizedBox(height: 18),
+        ElevatedButton.icon(
+          onPressed: _logout,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFFEF2F2),
+            foregroundColor: const Color(0xFFB91C1C),
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          icon: const Icon(Icons.logout),
+          label: const Text('Se déconnecter'),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatItem extends StatelessWidget {
+  final String value;
+  final String label;
+
+  const _StatItem({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF10366B),
+          ),
+        ),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+        ),
+      ],
     );
   }
 }
