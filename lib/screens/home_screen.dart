@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'book_detail_screen.dart';
 import 'login_screen.dart';
+import 'notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -34,27 +36,39 @@ class _HomeScreenState extends State<HomeScreen> {
   final _resources = [
     {
       'title': 'L’essentiel de l’électricité',
+      'author': 'Thierry Courthéoux',
+      'year': '2023',
       'category': 'Électricité',
       'available': true,
-      'badgeColor': Color(0xFF10366B),
+      'badgeColor': const Color(0xFF10366B),
+      'description': 'Un guide pratique complet couvrant les bases des circuits électriques, le schéma industriel et les règles de sécurité en atelier de maintenance.',
     },
     {
       'title': 'Réussir sa communication',
+      'author': 'Claire Laurent',
+      'year': '2022',
       'category': 'Organisation',
       'available': true,
-      'badgeColor': Color(0xFF0F766E),
+      'badgeColor': const Color(0xFF0F766E),
+      'description': 'Méthodes claires pour rédiger des rapports techniques, animer un briefing d’équipe et présenter ses résultats efficacement.',
     },
     {
       'title': 'Maintenance industrielle & sécurité',
+      'author': 'M. Ben Salem',
+      'year': '2024',
       'category': 'Mécanique',
       'available': true,
-      'badgeColor': Color(0xFF1D4ED8),
+      'badgeColor': const Color(0xFF1D4ED8),
+      'description': 'Démarches de maintenance préventive et corrective, diagnostic des pannes mécaniques et bonnes pratiques HSE.',
     },
     {
       'title': 'Hydraulique appliquée aux ateliers',
+      'author': 'H. Mansouri',
+      'year': '2021',
       'category': 'Maintenance',
       'available': false,
-      'badgeColor': Color(0xFFB45309),
+      'badgeColor': const Color(0xFFB45309),
+      'description': 'Étude des vérins, pompes et distributeurs hydrauliques utilisés dans les équipements de production et de maintenance.',
     },
   ];
 
@@ -113,6 +127,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openBookDetail(Map<String, dynamic> item) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookDetailScreen(
+          title: item['title'].toString(),
+          author: item['author'].toString(),
+          category: item['category'].toString(),
+          year: item['year'].toString(),
+          description: item['description'].toString(),
+          available: item['available'] == true,
+          coverColor: item['badgeColor'] as Color,
+          isPriority: _isPriority,
+        ),
+      ),
+    );
+  }
+
+  void _openNotifications() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const NotificationsScreen()),
+    );
+  }
+
   void _showPlaceholder(String section) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$section — prévu au prochain push')),
@@ -153,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Notifications',
             icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => _showPlaceholder('Notifications'),
+            onPressed: _openNotifications,
           ),
           IconButton(
             tooltip: 'Déconnexion',
@@ -360,7 +399,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
               return InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: () => _showPlaceholder('Fiche ouvrage'),
+                onTap: () => _openBookDetail(item),
                 child: Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -474,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
               item['title'].toString(),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            subtitle: Text(item['category'].toString()),
+            subtitle: Text('${item['author']} • ${item['category']}'),
             trailing: Text(
               available ? 'Disponible' : 'Emprunté',
               style: TextStyle(
@@ -483,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: available ? Colors.green : Colors.red,
               ),
             ),
-            onTap: () => _showPlaceholder('Fiche ouvrage'),
+            onTap: () => _openBookDetail(item),
           ),
         );
       },
@@ -587,6 +626,21 @@ class _HomeScreenState extends State<HomeScreen> {
               _StatItem(value: '10', label: 'Rendus'),
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        ListTile(
+          tileColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFE5E7EB)),
+          ),
+          leading: const Icon(
+            Icons.notifications_outlined,
+            color: Color(0xFF10366B),
+          ),
+          title: const Text('Mes notifications'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _openNotifications,
         ),
         if (isAdmin) ...[
           const SizedBox(height: 14),
