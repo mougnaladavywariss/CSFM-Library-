@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'book_detail_screen.dart';
+import 'librarian_dashboard_screen.dart';
 import 'login_screen.dart';
 import 'notifications_screen.dart';
 
@@ -18,6 +19,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _searchQuery = '';
   String _selectedCategory = 'Tout';
   int _navIndex = 0;
+  int _loanTabIndex = 0; // 0 = En cours, 1 = Historique
 
   String _fullName = 'Amine';
   String _email = '';
@@ -25,7 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isPriority = true;
   bool _loadingProfile = true;
 
-  final _categories = [
+  final List<String> _categories = [
     'Tout',
     'Électricité',
     'Mécanique',
@@ -69,6 +71,32 @@ class _HomeScreenState extends State<HomeScreen> {
       'available': false,
       'badgeColor': const Color(0xFFB45309),
       'description': 'Étude des vérins, pompes et distributeurs hydrauliques utilisés dans les équipements de production et de maintenance.',
+    },
+  ];
+
+  final _activeLoans = [
+    {
+      'title': 'Diode de puissance',
+      'status': 'Retour prévu dans 5 jours',
+      'late': false,
+    },
+    {
+      'title': 'La sécurité électrique',
+      'status': 'En retard de 2 jours',
+      'late': true,
+    },
+  ];
+
+  final _loanHistory = [
+    {
+      'title': 'Schémas de câblage industriel',
+      'status': 'Rendu le 12 nov. 2026',
+      'late': false,
+    },
+    {
+      'title': 'Métrologie mécanique',
+      'status': 'Rendu le 28 oct. 2026',
+      'late': false,
     },
   ];
 
@@ -127,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openBookDetail(Map<String, dynamic> item) {
+  void _openBookDetail(Map<String, Object> item) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -152,9 +180,27 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showPlaceholder(String section) {
+  void _openLibrarianSpace() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const LibrarianDashboardScreen()),
+    );
+  }
+
+  void _returnLoan(int index) {
+    final loan = _activeLoans.removeAt(index);
+    setState(() {
+      _loanHistory.insert(0, {
+        'title': loan['title'] as String,
+        'status': 'Rendu aujourd’hui',
+        'late': false,
+      });
+    });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$section — prévu au prochain push')),
+      SnackBar(
+        content: Text('Retour enregistré pour « ${loan['title']} ».'),
+        backgroundColor: const Color(0xFF10366B),
+      ),
     );
   }
 
@@ -303,8 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (isAdmin) ...[
                 const SizedBox(width: 8),
                 InkWell(
-                  onTap: () =>
-                      _showPlaceholder('Tableau de bord bibliothécaire'),
+                  onTap: _openLibrarianSpace,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -353,7 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _categories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final cat = _categories[index];
                 final active = cat == _selectedCategory;
@@ -530,25 +575,116 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildLoansTab() {
+    final loans = _loanTabIndex == 0 ? _activeLoans : _loanHistory;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
           'Mes emprunts',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Color(0xFFE5E7EB)),
-          ),
-          child: const ListTile(
-            leading: Icon(Icons.bookmark_added, color: Color(0xFF10366B)),
-            title: Text('Diode de puissance'),
-            subtitle: Text('En cours • Retour prévu dans 5 jours'),
+        SegmentedButton<int>(
+          segments: [
+            ButtonSegment<int>(
+              value: 0,
+              label: Text('En cours (${_activeLoans.length})'),
+            ),
+            ButtonSegment<int>(
+              value: 1,
+              label: Text('Historique (${_loanHistory.length})'),
+            ),
+          ],
+          selected: {_loanTabIndex},
+          onSelectionChanged: (set) =>
+              setState(() => _loanTabIndex = set.first),
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return const Color(0xFF10366B);
+              }
+              return Colors.white;
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return Colors.white;
+              }
+              return const Color(0xFF374151);
+            }),
           ),
         ),
+        const SizedBox(height: 14),
+        if (loans.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: const Center(
+              child: Text(
+                'Aucun emprunt dans cette section.',
+                style: TextStyle(color: Color(0xFF6B7280)),
+              ),
+            ),
+          )
+        else
+          ...List.generate(loans.length, (index) {
+            final item = loans[index];
+            final late = item['late'] == true;
+            final isActive = _loanTabIndex == 0;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: late
+                      ? const Color(0xFFFECACA)
+                      : const Color(0xFFE5E7EB),
+                ),
+              ),
+              child: ListTile(
+                leading: Icon(
+                  isActive
+                      ? (late
+                            ? Icons.warning_amber_rounded
+                            : Icons.bookmark_added)
+                      : Icons.check_circle_outline,
+                  color: late
+                      ? const Color(0xFFB91C1C)
+                      : const Color(0xFF10366B),
+                ),
+                title: Text(
+                  item['title'].toString(),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  item['status'].toString(),
+                  style: TextStyle(
+                    color: late
+                        ? const Color(0xFFB91C1C)
+                        : const Color(0xFF6B7280),
+                  ),
+                ),
+                trailing: isActive
+                    ? TextButton(
+                        onPressed: () => _returnLoan(index),
+                        child: const Text(
+                          'Rendre',
+                          style: TextStyle(
+                            color: Color(0xFF10366B),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+            );
+          }),
       ],
     );
   }
@@ -618,12 +754,15 @@ class _HomeScreenState extends State<HomeScreen> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: const Color(0xFFE5E7EB)),
           ),
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _StatItem(value: '12', label: 'Emprunts'),
-              _StatItem(value: '2', label: 'En cours'),
-              _StatItem(value: '10', label: 'Rendus'),
+              _StatItem(
+                value: '${_activeLoans.length + _loanHistory.length}',
+                label: 'Emprunts',
+              ),
+              _StatItem(value: '${_activeLoans.length}', label: 'En cours'),
+              _StatItem(value: '${_loanHistory.length}', label: 'Rendus'),
             ],
           ),
         ),
@@ -643,9 +782,9 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: _openNotifications,
         ),
         if (isAdmin) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => _showPlaceholder('Espace bibliothécaire'),
+            onPressed: _openLibrarianSpace,
             icon: const Icon(Icons.admin_panel_settings_outlined),
             label: const Text('Ouvrir l’espace bibliothécaire'),
           ),
